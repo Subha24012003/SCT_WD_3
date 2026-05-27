@@ -1,18 +1,30 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import axios from 'axios';
+import React, { useState, useEffect, useRef } from 'react';
 import SudokuGrid from './SudokuGrid';
 import ControlPanel from './ControlPanel';
 import styles from '../styles/SudokuGame.module.css';
 
 export default function SudokuGame() {
-  const [grid, setGrid] = useState(Array(81).fill(0));
-  const [originalGrid, setOriginalGrid] = useState(Array(81).fill(0));
+
+  // SAMPLE PUZZLE
+  const samplePuzzle = [
+    5,3,0,0,7,0,0,0,0,
+    6,0,0,1,9,5,0,0,0,
+    0,9,8,0,0,0,0,6,0,
+    8,0,0,0,6,0,0,0,3,
+    4,0,0,8,0,3,0,0,1,
+    7,0,0,0,2,0,0,0,6,
+    0,6,0,0,0,0,2,8,0,
+    0,0,0,4,1,9,0,0,5,
+    0,0,0,0,8,0,0,7,9
+  ];
+
+  const [grid, setGrid] = useState(samplePuzzle);
+  const [originalGrid] = useState(samplePuzzle);
   const [solution, setSolution] = useState(null);
   const [solving, setSolving] = useState(false);
-  const [algorithm, setAlgorithm] = useState('constraint');
-  const [stats, setStats] = useState(null);
+  const [algorithm, setAlgorithm] = useState('backtrack');
   const [gameState, setGameState] = useState('playing');
   const [hints, setHints] = useState(3);
   const [difficulty, setDifficulty] = useState('medium');
@@ -20,37 +32,16 @@ export default function SudokuGame() {
 
   const timerRef = useRef(null);
 
-  // Timer
+  // TIMER
   useEffect(() => {
-    if (gameState === 'playing') {
-      timerRef.current = setInterval(() => {
-        setTimer((t) => t + 1);
-      }, 1000);
-    }
+    timerRef.current = setInterval(() => {
+      setTimer((t) => t + 1);
+    }, 1000);
 
     return () => clearInterval(timerRef.current);
-  }, [gameState]);
+  }, []);
 
-  // Load puzzle
-  const loadNewPuzzle = useCallback(async () => {
-    try {
-      const response = await axios.get('/api/sudoku/generate', {
-        params: { difficulty }
-      });
-
-      setGrid(response.data.grid);
-      setOriginalGrid(response.data.grid);
-      setSolution(null);
-      setGameState('playing');
-      setTimer(0);
-      setHints(3);
-      setStats(null);
-    } catch (error) {
-      console.error('Failed to load puzzle:', error);
-    }
-  }, [difficulty]);
-
-  // Handle input
+  // HANDLE INPUT
   const handleCellChange = (index, value) => {
     const num = parseInt(value) || 0;
 
@@ -58,95 +49,126 @@ export default function SudokuGame() {
       const newGrid = [...grid];
       newGrid[index] = num;
       setGrid(newGrid);
-
-      if (isComplete(newGrid)) {
-        checkSolution(newGrid);
-      }
     }
   };
 
-  // Check completion
-  const isComplete = (g) => !g.includes(0);
+  // VALIDATION
+  const isValid = (board, row, col, num) => {
 
-  // Validate solution
-  const checkSolution = async (g) => {
-    try {
-      const response = await axios.post('/api/sudoku/validate', {
-        grid: g
-      });
-
-      if (response.data.valid) {
-        setGameState('won');
-      } else {
-        alert('Solution contains errors');
-      }
-    } catch (error) {
-      console.error(error);
+    // ROW
+    for (let x = 0; x < 9; x++) {
+      if (board[row][x] === num) return false;
     }
+
+    // COLUMN
+    for (let x = 0; x < 9; x++) {
+      if (board[x][col] === num) return false;
+    }
+
+    // BOX
+    const startRow = row - row % 3;
+    const startCol = col - col % 3;
+
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        if (board[i + startRow][j + startCol] === num) {
+          return false;
+        }
+      }
+    }
+
+    return true;
   };
 
-  // Solve puzzle
-  const handleSolve = async () => {
+  // SOLVER
+  const solveSudoku = (board) => {
+
+    for (let row = 0; row < 9; row++) {
+
+      for (let col = 0; col < 9; col++) {
+
+        if (board[row][col] === 0) {
+
+          for (let num = 1; num <= 9; num++) {
+
+            if (isValid(board, row, col, num)) {
+
+              board[row][col] = num;
+
+              if (solveSudoku(board)) {
+                return true;
+              }
+
+              board[row][col] = 0;
+            }
+          }
+
+          return false;
+        }
+      }
+    }
+
+    return true;
+  };
+
+  // SOLVE BUTTON
+  const handleSolve = () => {
+
     setSolving(true);
 
-    try {
-      const response = await axios.post('/api/sudoku/solve', {
-        grid,
-        algorithm
-      });
+    const board = [];
 
-      setSolution(response.data.grid);
-      setStats(response.data.stats);
+    for (let i = 0; i < 9; i++) {
+      board.push(grid.slice(i * 9, i * 9 + 9));
+    }
+
+    const solvedBoard = JSON.parse(JSON.stringify(board));
+
+    if (solveSudoku(solvedBoard)) {
+
+      const flatSolved = solvedBoard.flat();
+
+      setSolution(flatSolved);
       setGameState('won');
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setSolving(false);
+
+    } else {
+      alert('No solution exists');
     }
+
+    setSolving(false);
   };
 
-  // Hint
-  const handleHint = async () => {
-    if (hints <= 0) {
-      alert('No hints remaining');
-      return;
-    }
-
-    try {
-      const response = await axios.post('/api/sudoku/hint', {
-        grid
-      });
-
-      const { position, value } = response.data;
-
-      const newGrid = [...grid];
-      newGrid[position.row * 9 + position.col] = value;
-
-      setGrid(newGrid);
-      setHints((h) => h - 1);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  // Reset board
+  // RESET
   const handleReset = () => {
-    setGrid([...originalGrid]);
+    setGrid(samplePuzzle);
     setSolution(null);
     setGameState('playing');
     setTimer(0);
-    setHints(3);
   };
 
-  // Clear board
+  // CLEAR
   const handleClear = () => {
-    const cleared = originalGrid.map((val) => (val !== 0 ? val : 0));
+    const cleared = originalGrid.map((val) =>
+      val !== 0 ? val : 0
+    );
+
     setGrid(cleared);
-    setGameState('playing');
+    setSolution(null);
   };
 
-  // Format timer
+  // NEW GAME
+  const loadNewPuzzle = () => {
+    handleReset();
+  };
+
+  // HINT
+  const handleHint = () => {
+    alert('Hint feature coming soon!');
+  };
+
+  // TIMER FORMAT
   const formatTime = (seconds) => {
+
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
 
@@ -160,6 +182,7 @@ export default function SudokuGame() {
 
       {/* HEADER */}
       <header className={styles.header}>
+
         <h1 className={styles.title}>
           🎮 Sudoku Master
         </h1>
@@ -167,22 +190,25 @@ export default function SudokuGame() {
         <p className={styles.subtitle}>
           Solve puzzles with AI-powered solver
         </p>
+
       </header>
 
-      {/* MAIN LAYOUT */}
+      {/* MAIN CONTENT */}
       <main className={styles.mainContent}>
 
-        {/* LEFT SIDE - GRID */}
+        {/* GRID */}
         <div className={styles.gridWrapper}>
+
           <SudokuGrid
             grid={solution || grid}
             originalGrid={originalGrid}
             onCellChange={handleCellChange}
-            disabled={gameState !== 'playing' || solving}
+            disabled={gameState === 'won'}
           />
+
         </div>
 
-        {/* RIGHT SIDE - CONTROLS */}
+        {/* SIDEBAR */}
         <aside className={styles.sidebar}>
 
           <ControlPanel
@@ -195,12 +221,13 @@ export default function SudokuGame() {
             onNewGame={loadNewPuzzle}
             onChangeDifficulty={setDifficulty}
             solving={solving}
-            disabled={gameState !== 'playing'}
+            disabled={false}
             difficulty={difficulty}
           />
 
           {/* INFO CARD */}
           <div className={styles.infoCard}>
+
             <h3>⚡ Solver Info</h3>
 
             <p>
@@ -220,11 +247,14 @@ export default function SudokuGame() {
             <p>
               💡 Hints Left: {hints}
             </p>
+
           </div>
 
-          {/* WIN CARD */}
+          {/* WIN PANEL */}
           {gameState === 'won' && (
+
             <div className={styles.winPanel}>
+
               <h2>🎉 Puzzle Solved!</h2>
 
               <p>
@@ -235,8 +265,9 @@ export default function SudokuGame() {
                 onClick={loadNewPuzzle}
                 className={styles.primaryButton}
               >
-                Next Puzzle
+                New Puzzle
               </button>
+
             </div>
           )}
 
