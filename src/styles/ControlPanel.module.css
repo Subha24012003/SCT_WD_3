@@ -1,0 +1,88 @@
+.controlPanel {
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.section {
+  margin-bottom: 30px;
+}
+
+.sectionTitle {
+  font-size: 2rem;
+  margin-bottom: 18px;
+  font-weight: 600;
+}
+
+/* BUTTON ROW */
+.buttonGroup {
+  display: flex;
+  gap: 10px;
+  flex-wrap: nowrap;
+  margin-bottom: 20px;
+}
+
+/* ALL BUTTONS */
+.button,
+.solveButton,
+.diffButton {
+  flex: 1;
+  padding: 14px 16px;
+  border: none;
+  border-radius: 14px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+  transition: 0.3s;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.button:hover,
+.solveButton:hover,
+.diffButton:hover {
+  transform: translateY(-2px);
+}
+
+.solveButton {
+  background: #22c55e;
+}
+
+.solveButton:hover {
+  background: #16a34a;
+}
+
+/* DROPDOWN */
+.select {
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  border: none;
+  margin: 15px 0 20px 0;
+  font-size: 15px;
+}
+
+/* DIFFICULTY BUTTONS */
+.difficultyButtons {
+  display: flex;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+/* INFO BOX */
+.infoBox {
+  margin-top: auto;
+  padding: 18px;
+  border-radius: 18px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+}
+
+.infoText {
+  color: #cbd5e1;
+  font-size: 14px;
+  line-height: 1.7;
+}

@@ -1,0 +1,50 @@
+.gridContainer {
+  display: flex;
+  justify-content: center;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(9, 70px);
+  grid-template-rows: repeat(9, 70px);
+}
+
+.cell {
+  width: 70px;
+  height: 70px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: white;
+  text-align: center;
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.cell:focus {
+  outline: none;
+  background: #334155;
+}
+
+.cellOriginal {
+  color: white;
+}
+
+.cellEditable {
+  color: #38bdf8;
+}
+
+.cellSelected {
+  background: #2563eb;
+}
+
+.cellRelated {
+  background: #334155;
+}
+
+.borderRightThick {
+  border-right: 3px solid white;
+}
+
+.borderBottomThick {
+  border-bottom: 3px solid white;
+}
