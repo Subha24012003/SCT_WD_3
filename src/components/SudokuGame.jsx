@@ -6,33 +6,49 @@ import ControlPanel from './ControlPanel';
 import styles from '../styles/SudokuGame.module.css';
 
 export default function SudokuGame() {
-
-  // SAMPLE PUZZLE
-  const samplePuzzle = [
-    5,3,0,0,7,0,0,0,0,
-    6,0,0,1,9,5,0,0,0,
-    0,9,8,0,0,0,0,6,0,
-    8,0,0,0,6,0,0,0,3,
-    4,0,0,8,0,3,0,0,1,
-    7,0,0,0,2,0,0,0,6,
-    0,6,0,0,0,0,2,8,0,
-    0,0,0,4,1,9,0,0,5,
-    0,0,0,0,8,0,0,7,9
+  const puzzles = [
+    [
+      5,3,0,0,7,0,0,0,0,
+      6,0,0,1,9,5,0,0,0,
+      0,9,8,0,0,0,0,6,0,
+      8,0,0,0,6,0,0,0,3,
+      4,0,0,8,0,3,0,0,1,
+      7,0,0,0,2,0,0,0,6,
+      0,6,0,0,0,0,2,8,0,
+      0,0,0,4,1,9,0,0,5,
+      0,0,0,0,8,0,0,7,9
+    ],
+    [
+      0,0,3,0,2,0,6,0,0,
+      9,0,0,3,0,0,0,0,1,
+      0,0,1,8,0,0,4,0,0,
+      0,0,8,1,0,2,9,0,0,
+      7,0,0,0,0,0,0,0,8,
+      0,0,6,7,0,8,2,0,0,
+      0,0,2,0,0,6,3,0,0,
+      8,0,0,0,0,1,0,0,4,
+      0,0,0,0,5,0,1,0,0
+    ]
   ];
 
-  const [grid, setGrid] = useState(samplePuzzle);
-  const [originalGrid] = useState(samplePuzzle);
-  const [solution, setSolution] = useState(null);
-  const [solving, setSolving] = useState(false);
-  const [algorithm, setAlgorithm] = useState('backtrack');
-  const [gameState, setGameState] = useState('playing');
-  const [hints, setHints] = useState(3);
+  const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(0);
+  const [manualMode, setManualMode] = useState(false);
+
+  const [originalGrid, setOriginalGrid] = useState([...puzzles[0]]);
+  const [grid, setGrid] = useState([...puzzles[0]]);
+
+  const [algorithm, setAlgorithm] = useState('constraint');
   const [difficulty, setDifficulty] = useState('medium');
+
+  const [solving, setSolving] = useState(false);
+  const [hints, setHints] = useState(3);
   const [timer, setTimer] = useState(0);
+
+  const [stats, setStats] = useState(null);
+  const [gameState, setGameState] = useState('playing');
 
   const timerRef = useRef(null);
 
-  // TIMER
   useEffect(() => {
     timerRef.current = setInterval(() => {
       setTimer((t) => t + 1);
@@ -41,37 +57,32 @@ export default function SudokuGame() {
     return () => clearInterval(timerRef.current);
   }, []);
 
-  // HANDLE INPUT
-  const handleCellChange = (index, value) => {
-    const num = parseInt(value) || 0;
-
-    if (originalGrid[index] === 0 && num >= 0 && num <= 9) {
-      const newGrid = [...grid];
-      newGrid[index] = num;
-      setGrid(newGrid);
-    }
+  const checkWin = (board) => {
+    return board.every((cell) => cell !== 0);
   };
 
-  // VALIDATION
   const isValid = (board, row, col, num) => {
-
-    // ROW
     for (let x = 0; x < 9; x++) {
-      if (board[row][x] === num) return false;
+      if (x !== col && board[row * 9 + x] === num) {
+        return false;
+      }
     }
 
-    // COLUMN
     for (let x = 0; x < 9; x++) {
-      if (board[x][col] === num) return false;
+      if (x !== row && board[x * 9 + col] === num) {
+        return false;
+      }
     }
 
-    // BOX
-    const startRow = row - row % 3;
-    const startCol = col - col % 3;
+    const startRow = Math.floor(row / 3) * 3;
+    const startCol = Math.floor(col / 3) * 3;
 
-    for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 3; j++) {
-        if (board[i + startRow][j + startCol] === num) {
+    for (let i = startRow; i < startRow + 3; i++) {
+      for (let j = startCol; j < startCol + 3; j++) {
+        if (
+          (i !== row || j !== col) &&
+          board[i * 9 + j] === num
+        ) {
           return false;
         }
       }
@@ -80,199 +91,473 @@ export default function SudokuGame() {
     return true;
   };
 
-  // SOLVER
-  const solveSudoku = (board) => {
+  const isBoardValid = (board) => {
+    for (let i = 0; i < 81; i++) {
+      const value = board[i];
 
-    for (let row = 0; row < 9; row++) {
+      if (value !== 0) {
+        board[i] = 0;
 
-      for (let col = 0; col < 9; col++) {
+        const row = Math.floor(i / 9);
+        const col = i % 9;
 
-        if (board[row][col] === 0) {
+        if (!isValid(board, row, col, value)) {
+          board[i] = value;
+          return false;
+        }
+
+        board[i] = value;
+      }
+    }
+
+    return true;
+  };
+
+  const solveSudokuBacktrack = (board) => {
+    const stats = {
+      iterations: 0,
+      backtracks: 0
+    };
+
+    const solve = () => {
+      stats.iterations++;
+
+      for (let i = 0; i < 81; i++) {
+        if (board[i] === 0) {
+          const row = Math.floor(i / 9);
+          const col = i % 9;
 
           for (let num = 1; num <= 9; num++) {
-
             if (isValid(board, row, col, num)) {
+              board[i] = num;
 
-              board[row][col] = num;
+              if (solve()) return true;
 
-              if (solveSudoku(board)) {
-                return true;
-              }
-
-              board[row][col] = 0;
+              board[i] = 0;
+              stats.backtracks++;
             }
           }
 
           return false;
         }
       }
-    }
 
-    return true;
+      return true;
+    };
+
+    const result = solve();
+
+    return {
+      grid: board,
+      solved: result,
+      stats
+    };
   };
 
-  // SOLVE BUTTON
-  const handleSolve = () => {
-
-    setSolving(true);
-
-    const board = [];
-
-    for (let i = 0; i < 9; i++) {
-      board.push(grid.slice(i * 9, i * 9 + 9));
-    }
-
-    const solvedBoard = JSON.parse(JSON.stringify(board));
-
-    if (solveSudoku(solvedBoard)) {
-
-      const flatSolved = solvedBoard.flat();
-
-      setSolution(flatSolved);
-      setGameState('won');
-
-    } else {
-      alert('No solution exists');
-    }
-
-    setSolving(false);
-  };
-
-  // RESET
-  const handleReset = () => {
-    setGrid(samplePuzzle);
-    setSolution(null);
-    setGameState('playing');
-    setTimer(0);
-  };
-
-  // CLEAR
-  const handleClear = () => {
-    const cleared = originalGrid.map((val) =>
-      val !== 0 ? val : 0
+  const solveSudokuConstraint = (inputGrid) => {
+    const possibilities = inputGrid.map((val) =>
+      val !== 0
+        ? [val]
+        : [1,2,3,4,5,6,7,8,9]
     );
 
-    setGrid(cleared);
-    setSolution(null);
+    const stats = {
+      iterations: 0,
+      backtracks: 0
+    };
+
+    function propagate() {
+      let changed = true;
+
+      while (changed) {
+        changed = false;
+
+        for (let i = 0; i < 81; i++) {
+          if (possibilities[i].length === 0) {
+            return false;
+          }
+
+          if (possibilities[i].length === 1) {
+            const num = possibilities[i][0];
+
+            const row = Math.floor(i / 9);
+            const col = i % 9;
+
+            for (let j = 0; j < 9; j++) {
+              const idx = row * 9 + j;
+
+              if (
+                idx !== i &&
+                possibilities[idx].includes(num)
+              ) {
+                possibilities[idx] =
+                  possibilities[idx].filter(
+                    (x) => x !== num
+                  );
+
+                changed = true;
+              }
+            }
+
+            for (let j = 0; j < 9; j++) {
+              const idx = j * 9 + col;
+
+              if (
+                idx !== i &&
+                possibilities[idx].includes(num)
+              ) {
+                possibilities[idx] =
+                  possibilities[idx].filter(
+                    (x) => x !== num
+                  );
+
+                changed = true;
+              }
+            }
+
+            const boxRow =
+              Math.floor(row / 3) * 3;
+
+            const boxCol =
+              Math.floor(col / 3) * 3;
+
+            for (
+              let r = boxRow;
+              r < boxRow + 3;
+              r++
+            ) {
+              for (
+                let c = boxCol;
+                c < boxCol + 3;
+                c++
+              ) {
+                const idx = r * 9 + c;
+
+                if (
+                  (r !== row || c !== col) &&
+                  possibilities[idx].includes(num)
+                ) {
+                  possibilities[idx] =
+                    possibilities[idx].filter(
+                      (x) => x !== num
+                    );
+
+                  changed = true;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      return true;
+    }
+
+    function solve() {
+      stats.iterations++;
+
+      if (!propagate()) return false;
+
+      let minIdx = -1;
+      let minCount = 10;
+
+      for (let i = 0; i < 81; i++) {
+        const count = possibilities[i].length;
+
+        if (
+          count > 1 &&
+          count < minCount
+        ) {
+          minIdx = i;
+          minCount = count;
+        }
+      }
+
+      if (minIdx === -1) return true;
+
+      const candidates = [
+        ...possibilities[minIdx]
+      ];
+
+      const savedState =
+        possibilities.map((p) => [...p]);
+
+      for (const num of candidates) {
+        possibilities[minIdx] = [num];
+
+        if (solve()) {
+          return true;
+        }
+
+        for (let i = 0; i < 81; i++) {
+          possibilities[i] = [...savedState[i]];
+        }
+
+        stats.backtracks++;
+      }
+
+      return false;
+    }
+
+    const solved = solve();
+
+    return {
+      grid: possibilities.map(
+        (p) => p[0] || 0
+      ),
+      solved,
+      stats
+    };
   };
 
-  // NEW GAME
+  const handleCellChange = (index, value) => {
+    if (
+      !manualMode &&
+      originalGrid[index] !== 0
+    ) {
+      return;
+    }
+
+    const num = parseInt(value) || 0;
+
+    if (num >= 0 && num <= 9) {
+      const newGrid = [...grid];
+
+      newGrid[index] = num;
+
+      setGrid(newGrid);
+
+      if (checkWin(newGrid)) {
+        setGameState('won');
+      }
+    }
+  };
+
+  const handleSolve = () => {
+    setSolving(true);
+
+    if (!isBoardValid([...grid])) {
+      alert('Invalid Sudoku configuration');
+      setSolving(false);
+      return;
+    }
+
+    setTimeout(() => {
+      const gridCopy = [...grid];
+
+      const result =
+        algorithm === 'constraint'
+          ? solveSudokuConstraint(gridCopy)
+          : solveSudokuBacktrack(gridCopy);
+
+      if (result.solved) {
+        setGrid(result.grid);
+        setStats(result.stats);
+        setGameState('won');
+      } else {
+        alert('No solution exists');
+      }
+
+      setSolving(false);
+    }, 100);
+  };
+
+  const handleReset = () => {
+    setGrid([...originalGrid]);
+    setTimer(0);
+    setGameState('playing');
+    setStats(null);
+  };
+
+  const handleClear = () => {
+    const clearedGrid = manualMode
+      ? Array(81).fill(0)
+      : originalGrid.map((cell) => cell);
+
+    setGrid(clearedGrid);
+
+    setTimer(0);
+    setGameState('playing');
+    setStats(null);
+  };
+
   const loadNewPuzzle = () => {
-    handleReset();
+    const nextIndex =
+      (currentPuzzleIndex + 1) %
+      puzzles.length;
+
+    const newPuzzle = puzzles[nextIndex];
+
+    setCurrentPuzzleIndex(nextIndex);
+    setOriginalGrid([...newPuzzle]);
+    setGrid([...newPuzzle]);
+
+    setTimer(0);
+    setHints(3);
+    setGameState('playing');
+    setStats(null);
   };
 
-  // HINT
+  const toggleManualMode = () => {
+    if (!manualMode) {
+      const emptyGrid = Array(81).fill(0);
+
+      setOriginalGrid(emptyGrid);
+      setGrid(emptyGrid);
+    } else {
+      const puzzle = puzzles[0];
+
+      setOriginalGrid([...puzzle]);
+      setGrid([...puzzle]);
+    }
+
+    setTimer(0);
+    setStats(null);
+    setGameState('playing');
+
+    setManualMode(!manualMode);
+  };
+
   const handleHint = () => {
-    alert('Hint feature coming soon!');
+    if (hints <= 0) {
+      alert('No hints left');
+      return;
+    }
+
+    const solution =
+      algorithm === 'constraint'
+        ? solveSudokuConstraint([...grid]).grid
+        : solveSudokuBacktrack([...grid]).grid;
+
+    for (let i = 0; i < 81; i++) {
+      if (
+        grid[i] === 0 &&
+        (manualMode || originalGrid[i] === 0)
+      ) {
+        const newGrid = [...grid];
+
+        newGrid[i] = solution[i];
+
+        setGrid(newGrid);
+        setHints(hints - 1);
+
+        break;
+      }
+    }
   };
 
-  // TIMER FORMAT
   const formatTime = (seconds) => {
+    const hrs = Math.floor(seconds / 3600);
 
-    const mins = Math.floor(seconds / 60);
+    const mins = Math.floor(
+      (seconds % 3600) / 60
+    );
+
     const secs = seconds % 60;
 
-    return `${mins.toString().padStart(2, '0')}:${secs
+    return `${hrs
+      .toString()
+      .padStart(2, '0')}:${mins
+      .toString()
+      .padStart(2, '0')}:${secs
       .toString()
       .padStart(2, '0')}`;
   };
 
   return (
     <div className={styles.gameContainer}>
-
-      {/* HEADER */}
       <header className={styles.header}>
+        <div className={styles.headerContent}>
+          <h1 className={styles.title}>
+            <span className={styles.logo}>
+              🧠
+            </span>
+            AI Sudoku Solver
+          </h1>
 
-        <h1 className={styles.title}>
-          🎮 Sudoku Master
-        </h1>
-
-        <p className={styles.subtitle}>
-          Solve puzzles with AI-powered solver
-        </p>
-
+          <p className={styles.subtitle}>
+            Enter your own Sudoku or solve generated puzzles
+          </p>
+        </div>
       </header>
 
-      {/* MAIN CONTENT */}
       <main className={styles.mainContent}>
-
-        {/* GRID */}
-        <div className={styles.gridWrapper}>
-
-          <SudokuGrid
-            grid={solution || grid}
-            originalGrid={originalGrid}
-            onCellChange={handleCellChange}
-            disabled={gameState === 'won'}
-          />
-
-        </div>
-
-        {/* SIDEBAR */}
-        <aside className={styles.sidebar}>
-
-          <ControlPanel
-            algorithm={algorithm}
-            setAlgorithm={setAlgorithm}
-            onSolve={handleSolve}
-            onHint={handleHint}
-            onReset={handleReset}
-            onClear={handleClear}
-            onNewGame={loadNewPuzzle}
-            onChangeDifficulty={setDifficulty}
-            solving={solving}
-            disabled={false}
-            difficulty={difficulty}
-          />
-
-          {/* INFO CARD */}
-          <div className={styles.infoCard}>
-
-            <h3>⚡ Solver Info</h3>
-
-            <p>
-              <strong>Constraint Propagation:</strong><br />
-              Extremely fast solving algorithm.
-            </p>
-
-            <p>
-              <strong>Backtracking:</strong><br />
-              Classic recursive solving method.
-            </p>
-
-            <p>
-              ⏱️ Time: {formatTime(timer)}
-            </p>
-
-            <p>
-              💡 Hints Left: {hints}
-            </p>
-
+        <div className={styles.gameArea}>
+          <div className={styles.gridWrapper}>
+            <SudokuGrid
+              grid={grid}
+              originalGrid={originalGrid}
+              onCellChange={handleCellChange}
+              disabled={
+                solving ||
+                gameState !== 'playing'
+              }
+            />
           </div>
 
-          {/* WIN PANEL */}
-          {gameState === 'won' && (
+          <aside className={styles.sidebar}>
+            <div className={styles.statsPanel}>
+              <div className={styles.statItem}>
+                <label>⏱ Time</label>
+                <span>
+                  {formatTime(timer)}
+                </span>
+              </div>
 
-            <div className={styles.winPanel}>
+              <div className={styles.statItem}>
+                <label>💡 Hints</label>
+                <span>{hints}/3</span>
+              </div>
 
-              <h2>🎉 Puzzle Solved!</h2>
+              <div className={styles.statItem}>
+                <label>📊 Mode</label>
+                <span className={styles.diffBadge}>
+                  {manualMode
+                    ? 'Manual'
+                    : 'Puzzle'}
+                </span>
+              </div>
 
-              <p>
-                Completed in {formatTime(timer)}
-              </p>
+              {stats && (
+                <>
+                  <div className={styles.divider} />
 
-              <button
-                onClick={loadNewPuzzle}
-                className={styles.primaryButton}
-              >
-                New Puzzle
-              </button>
+                  <div className={styles.statItem}>
+                    <label>Iterations</label>
+                    <span>
+                      {stats.iterations}
+                    </span>
+                  </div>
 
+                  <div className={styles.statItem}>
+                    <label>Backtracks</label>
+                    <span>
+                      {stats.backtracks}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
-          )}
 
-        </aside>
-
+            <ControlPanel
+              algorithm={algorithm}
+              setAlgorithm={setAlgorithm}
+              onSolve={handleSolve}
+              onHint={handleHint}
+              onReset={handleReset}
+              onClear={handleClear}
+              onNewGame={loadNewPuzzle}
+              onChangeDifficulty={setDifficulty}
+              onManualMode={toggleManualMode}
+              manualMode={manualMode}
+              solving={solving}
+              disabled={
+                gameState !== 'playing'
+              }
+              difficulty={difficulty}
+            />
+          </aside>
+        </div>
       </main>
     </div>
   );
